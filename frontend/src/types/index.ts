@@ -612,3 +612,133 @@ export interface WebSocketChatMessage {
   conversationId: string;
   message: Message;
 }
+
+// ── Noticias ────────────────────────────────────────────────────────────────
+
+export type NewsStatus = "draft" | "published";
+
+/** Tabla `news_categories`. */
+export interface NewsCategory {
+  id: string;
+  slug: string;
+  name: string;
+}
+
+/** Imagen de la galería (tabla `news_images`). */
+export interface NewsImage {
+  id: string;
+  newsId: string;
+  /** Clave en R2. */
+  storageKey: string | null;
+  url: string;
+  altText: string;
+  caption: string | null;
+  position: number;
+}
+
+/** Noticia en listados (sin `body` ni galería). */
+export interface NewsSummary {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  category: NewsCategory;
+  authorName: string | null;
+  coverImageUrl: string | null;
+  coverImageAlt: string | null;
+  coverCaption: string | null;
+  isFeatured: boolean;
+  /** Se muestra en la franja superior. No tiene relación con las emergencias/SOS. */
+  isAlert: boolean;
+  status: NewsStatus;
+  /** Fecha futura = programada. */
+  publishedAt: string | null;
+  expiresAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** Noticia completa (detalle por slug). */
+export interface News extends NewsSummary {
+  /** HTML saneado por el backend. */
+  body: string;
+  images: NewsImage[];
+}
+
+export interface ListNewsParams {
+  /** Slug, p. ej. "jornadas". */
+  category?: string;
+  featured?: boolean;
+  /** Solo las de la franja superior. */
+  alert?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+/** `scheduled` y `expired` los calcula el backend a partir de las fechas. */
+export type AdminNewsStatus = NewsStatus | "scheduled" | "expired";
+
+export interface AdminListNewsParams extends ListNewsParams {
+  status?: AdminNewsStatus;
+  /** Busca por título. */
+  search?: string;
+}
+
+export interface NewsListResponse {
+  news: NewsSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+/** Datos de la sección de noticias de la portada. */
+export interface HomeNews {
+  /** Alerta más reciente para la franja superior. */
+  alert: NewsSummary | null;
+  /** Destacada más reciente; si no hay, la última publicada. */
+  featured: NewsSummary | null;
+  /** Hasta 3, sin repetir `featured`. */
+  recent: NewsSummary[];
+}
+
+export interface NewsImageInput {
+  storageKey: string;
+  url: string;
+  altText: string;
+  caption?: string | null;
+  position: number;
+}
+
+/** Cuerpo de POST /api/news. PATCH acepta un subconjunto. */
+export interface NewsPayload {
+  title: string;
+  summary: string;
+  body: string;
+  categoryId: string;
+  authorName?: string | null;
+  coverImageUrl?: string | null;
+  coverImageAlt?: string | null;
+  coverCaption?: string | null;
+  isFeatured?: boolean;
+  isAlert?: boolean;
+  status?: NewsStatus;
+  publishedAt?: string | null;
+  expiresAt?: string | null;
+  images?: NewsImageInput[];
+  /** Avisar por correo a los voluntarios (NOT-09). */
+  notifyVolunteers?: boolean;
+}
+
+export interface UploadedNewsImage {
+  storageKey: string;
+  url: string;
+}
+
+/** Mismos límites que valida el backend. */
+export const NEWS_LIMITS = {
+  title: 90,
+  coverAlt: 125,
+  listMax: 50,
+  imageMaxBytes: 5 * 1024 * 1024,
+  imageMaxWidth: 1600,
+} as const;
