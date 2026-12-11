@@ -695,10 +695,10 @@ export interface NewsListResponse {
 export interface HomeNews {
   /** Alerta más reciente para la franja superior. */
   alert: NewsSummary | null;
-  /** Destacada más reciente; si no hay, la última publicada. */
+  /** Destacada más reciente, o null. */
   featured: NewsSummary | null;
-  /** Hasta 3, sin repetir `featured`. */
-  recent: NewsSummary[];
+  /** Reserva para los chips, más de las que se muestran. */
+  latest: NewsSummary[];
 }
 
 export interface NewsImageInput {

@@ -18,6 +18,10 @@ const REVALIDATE_SECONDS = 60;
 // La API tarda 1-3.5 s. Con ISR esta espera ocurre en segundo plano, no la sufre el visitante.
 const TIMEOUT_MS = 8000;
 const DEFAULT_LIMIT = 10;
+// Margen por si el backend devuelve primero programadas o vencidas.
+const HOME_PICK_LIMIT = 5;
+// Reserva para los chips de la portada.
+const HOME_LATEST_LIMIT = 12;
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 // Tope del archivo original; lo que se sube es la versión optimizada.
@@ -132,17 +136,29 @@ function publicBaseUrl(): string {
   return API;
 }
 
-/** Devuelve `data`, o null si es 404. */
-async function publicGet(path: string): Promise<unknown> {
-  const res = await fetch(`${publicBaseUrl()}${path}`, {
-    headers: { Accept: "application/json" },
-    next: { revalidate: REVALIDATE_SECONDS },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+/** Corta la espera aunque Next ignore el `signal` (lo hace al regenerar). */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Tiempo de espera agotado")), ms);
   });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = await res.json();
-  return body?.data ?? null;
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/** Devuelve `data`, o null si es 404. */
+function publicGet(path: string): Promise<unknown> {
+  const request = async () => {
+    const res = await fetch(`${publicBaseUrl()}${path}`, {
+      headers: { Accept: "application/json" },
+      next: { revalidate: REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json();
+    return body?.data ?? null;
+  };
+  return withTimeout(request(), TIMEOUT_MS);
 }
 
 function errorText(error: unknown): string {
@@ -161,15 +177,20 @@ function listQuery(params: ListNewsParams): { query: string; limit: number; offs
   return { query: search.toString(), limit, offset };
 }
 
+/** Lanza error si falla la red o el servidor. */
+async function loadNewsList(query: string, limit: number, offset: number): Promise<NewsListResponse> {
+  const data = await publicGet(`/api/news?${query}`);
+  const news = parseEach(summarySchema, extractList(data, "news"), "noticias").filter((n) =>
+    isLive(n),
+  );
+  const total = (data as { total?: unknown } | null)?.total;
+  return { news, total: typeof total === "number" ? total : news.length, limit, offset };
+}
+
 const fetchNewsList = cache(
   async (query: string, limit: number, offset: number): Promise<NewsListResponse> => {
     try {
-      const data = await publicGet(`/api/news?${query}`);
-      const news = parseEach(summarySchema, extractList(data, "news"), "noticias").filter((n) =>
-        isLive(n),
-      );
-      const total = (data as { total?: unknown } | null)?.total;
-      return { news, total: typeof total === "number" ? total : news.length, limit, offset };
+      return await loadNewsList(query, limit, offset);
     } catch (error) {
       console.error("[news] No se pudo cargar el listado:", errorText(error));
       return { news: [], total: 0, limit, offset };
@@ -215,18 +236,36 @@ export const getNewsCategories = cache(async (): Promise<NewsCategory[]> => {
   }
 });
 
-/** Datos de la portada. Si todo viene vacío, la sección se oculta. */
+const EMPTY_HOME: HomeNews = { alert: null, featured: null, latest: [] };
+
+/** Como `getNews`, pero lanza el error. */
+function getNewsStrict(params: ListNewsParams): Promise<NewsListResponse> {
+  const { query, limit, offset } = listQuery(params);
+  return loadNewsList(query, limit, offset);
+}
+
+/**
+ * Datos de la portada. Si la API falla, lanza el error para que Next siga
+ * sirviendo la última portada buena. En el build y en desarrollo devuelve vacío.
+ */
 export const getHomeNews = cache(async (): Promise<HomeNews> => {
-  const [alerts, featured, latest] = await Promise.all([
-    getNews({ alert: true, limit: 1 }),
-    getNews({ featured: true, limit: 1 }),
-    getNews({ limit: 4 }),
-  ]);
-
-  const main = featured.news[0] ?? latest.news[0] ?? null;
-  const recent = latest.news.filter((n) => n.id !== main?.id).slice(0, 3);
-
-  return { alert: alerts.news[0] ?? null, featured: main, recent };
+  try {
+    const [alerts, featured, latest] = await Promise.all([
+      getNewsStrict({ alert: true, limit: HOME_PICK_LIMIT }),
+      getNewsStrict({ featured: true, limit: HOME_PICK_LIMIT }),
+      getNewsStrict({ limit: HOME_LATEST_LIMIT }),
+    ]);
+    return {
+      alert: alerts.news[0] ?? null,
+      featured: featured.news[0] ?? null,
+      latest: latest.news,
+    };
+  } catch (error) {
+    console.error("[news] No se pudo cargar la portada:", errorText(error));
+    const isBuild = process.env.NEXT_PHASE === "phase-production-build";
+    if (isBuild || process.env.NODE_ENV === "development") return EMPTY_HOME;
+    throw error;
+  }
 });
 
 // ── Administración (navegador, con token) ───────────────────────────────────
