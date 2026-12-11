@@ -986,3 +986,40 @@ html.a11y-high-contrast [class*="text-white"] {
     color: #100c08 !important;
   }
 }
+
+/* ═════════════════════════════════════════════════════════════════════════
+   *** NOTICIAS DE LA PORTADA ***
+   ═════════════════════════════════════════════════════════════════════════ */
+
+/* Franja a todo el ancho: el foco se dibuja por dentro para que no se corte. */
+[data-news-alert]:focus-visible {
+  outline-color: var(--color-on-error-container);
+  outline-offset: -6px !important;
+}
+
+/* En capa: sus !important ganan a las reglas generales de alto contraste. */
+@layer utilities {
+  /* Franja: sin sombra ni borde de botón, para no confundirla con el SOS. */
+  html.a11y-high-contrast [data-news-alert] {
+    border: none !important;
+    border-bottom: 4px dashed #F8F8FF !important;
+    box-shadow: none !important;
+  }
+
+  html.a11y-high-contrast [data-news-alert]:focus-visible {
+    outline-color: #F8F8FF !important;
+  }
+
+  /* Chips: el activo claro con borde grueso, el resto en negro. */
+  html.a11y-high-contrast [data-news-chip][aria-pressed="true"] {
+    background-color: #f9dc87 !important;
+    color: #100c08 !important;
+    border: 4px solid #100c08 !important;
+  }
+
+  html.a11y-high-contrast [data-news-chip][aria-pressed="false"] {
+    background-color: #100c08 !important;
+    color: #F8F8FF !important;
+    border: 2px solid #F8F8FF !important;
+  }
+}

@@ -1,5 +1,11 @@
 import Link from "next/link";
+import HomeAlertBanner from "./HomeAlertBanner";
 import HomeCollabCta from "./HomeCollabCta";
+import HomeNewsSection from "./HomeNewsSection";
+
+// ISR: la portada se regenera cada 60 s en segundo plano (noticias).
+// Sin <Suspense>: franja y noticias quedan en su lugar dentro del HTML y no empujan el SOS al cargar.
+export const revalidate = 60;
 
 // TODO: conectar al conteo real de voluntarios activos cuando exista un
 // endpoint público para eso. Mientras sea null, el stat del hero y el texto
@@ -70,6 +76,8 @@ function ContinenteAliados({ nombre, aliados }: { nombre: string; aliados: Aliad
 export default function HomePage() {
   return (
     <>
+      <HomeAlertBanner />
+
       {/* HERO */}
       <section
         className="relative bg-surface-container-low border-b border-outline-variant"
@@ -137,6 +145,8 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      <HomeNewsSection />
 
       {/* FEATURES */}
       <section className="px-5 lg:px-10 py-12" aria-labelledby="features-heading">
