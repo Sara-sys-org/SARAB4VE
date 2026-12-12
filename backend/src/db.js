@@ -33,8 +33,31 @@ async function getClient() {
   return pool.connect();
 }
 
+/**
+ * Ejecuta el callback en una transacción: COMMIT si termina bien,
+ * ROLLBACK si lanza error. Siempre libera el cliente.
+ * @template T
+ * @param {(client: import("pg").PoolClient) => Promise<T>} callback
+ * @returns {Promise<T>}
+ */
+async function withTransaction(callback) {
+  const client = await getClient();
+  try {
+    await client.query("BEGIN");
+    const result = await callback(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   query,
   getClient,
+  withTransaction,
   close: () => pool.end(),
 };
