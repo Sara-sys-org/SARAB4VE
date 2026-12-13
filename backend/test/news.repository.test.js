@@ -265,3 +265,19 @@ test("findStorageKeysInUse busca en galería, portada y contenido; sin claves no
     },
   );
 });
+
+test("currentTime da la hora de la base, al milisegundo, dentro de la transacción o fuera", async () => {
+  const now = new Date("2026-12-13T12:00:00.123Z");
+  const client = createClient(() => ({ rows: [{ now }] }));
+
+  assert.equal(await repository.currentTime(client), now);
+  assert.ok(client.queries[0].text.includes("date_trunc('milliseconds', now())"));
+
+  await withMockedQuery(
+    () => ({ rows: [{ now }] }),
+    async (queries) => {
+      assert.equal(await repository.currentTime(), now);
+      assert.equal(queries.length, 1);
+    },
+  );
+});

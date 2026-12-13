@@ -108,14 +108,16 @@ function toTime(value) {
 }
 
 /**
- * Publicada sin fecha: se publica ahora. Modifica `state` y `changes`.
+ * Publicada sin fecha: se publica con la hora de la base. Modifica `state` y `changes`.
  * @param {Object} state
  * @param {Object} changes
- * @returns {void}
+ * @param {typeof import("./news.repository")} repository
+ * @param {import("pg").PoolClient} [client]
+ * @returns {Promise<void>}
  */
-function applyPublishNow(state, changes) {
+async function applyPublishNow(state, changes, repository, client) {
   if (state.status === "published" && !state.publishedAt) {
-    changes.publishedAt = new Date();
+    changes.publishedAt = await repository.currentTime(client);
     state.publishedAt = changes.publishedAt;
   }
 }
@@ -197,7 +199,7 @@ async function deleteUnusedImages(keys, repository) {
 async function createNews(input, userId, repository) {
   const { images: gallery, slug: requestedSlug, ...fields } = input;
 
-  applyPublishNow(fields, fields);
+  await applyPublishNow(fields, fields, repository);
   const errors = ruleErrors(fields);
   if (errors.length > 0) return { errors, status: 400 };
 
@@ -247,7 +249,7 @@ async function editNews(id, changes, userId, repository) {
       const before = await repository.findById(id, client);
 
       const state = { ...before, ...fields };
-      applyPublishNow(state, fields);
+      await applyPublishNow(state, fields, repository, client);
       const errors = ruleErrors(state);
       if (errors.length > 0) throw new NewsError(400, errors);
 

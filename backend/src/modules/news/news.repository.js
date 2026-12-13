@@ -386,6 +386,17 @@ async function findStorageKeysInUse(keys) {
   return result.rows.map((row) => row.key);
 }
 
+/**
+ * Hora de la base. En una transacción es la de su inicio, la misma de now().
+ * @param {import("pg").PoolClient} [client]
+ * @returns {Promise<Date>}
+ */
+async function currentTime(client) {
+  // Al milisegundo, como guarda JavaScript: así nunca queda después de now().
+  const result = await (client || db).query("SELECT date_trunc('milliseconds', now()) AS now");
+  return result.rows[0].now;
+}
+
 // ---------------------------------------------------------------------------
 // Escritura (dentro de una transacción)
 // ---------------------------------------------------------------------------
@@ -530,6 +541,7 @@ module.exports = {
   findTakenSlugs,
   lockSlug,
   findStorageKeysInUse,
+  currentTime,
   insertNews,
   updateNews,
   replaceImages,
