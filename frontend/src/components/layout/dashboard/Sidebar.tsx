@@ -13,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/organizaciones", label: "Organizaciones", icon: "corporate_fare" },
   { href: "/dashboard/usuarios", label: "Usuarios", icon: "group" },
   { href: "/dashboard/administradores", label: "Administradores", icon: "admin_panel_settings" },
+  { href: "/dashboard/noticias", label: "Noticias", icon: "newspaper" },
 ];
 
 export default function Sidebar() {

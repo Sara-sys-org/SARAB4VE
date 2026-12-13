@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { formatNewsDateTime } from "@/lib/newsDates";
 
 const MAX_AGE_SECONDS = 7 * 24 * 3600;
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
@@ -32,7 +33,7 @@ function relativeLabel(iso: string): string | null {
 interface RelativeTimeProps {
   /** Fecha ISO. */
   dateTime: string;
-  /** Texto del servidor: se ve antes de hidratar y si la fecha es muy antigua. */
+  /** Texto del servidor: se ve antes de hidratar. */
   fallback: string;
 }
 
@@ -40,7 +41,8 @@ interface RelativeTimeProps {
 export default function RelativeTime({ dateTime, fallback }: RelativeTimeProps) {
   const label = useSyncExternalStore(
     subscribe,
-    () => relativeLabel(dateTime) ?? fallback,
+    // Muy antigua: fecha y hora locales.
+    () => relativeLabel(dateTime) ?? formatNewsDateTime(dateTime),
     () => fallback,
   );
   return <time dateTime={dateTime}>{label}</time>;

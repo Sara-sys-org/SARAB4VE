@@ -684,8 +684,17 @@ export interface AdminListNewsParams extends ListNewsParams {
   search?: string;
 }
 
-export interface NewsListResponse {
-  news: NewsSummary[];
+/** Noticia del panel, con el estado calculado por el backend. */
+export interface AdminNewsSummary extends NewsSummary {
+  effectiveStatus: AdminNewsStatus;
+}
+
+export interface AdminNews extends News {
+  effectiveStatus: AdminNewsStatus;
+}
+
+export interface NewsListResponse<T extends NewsSummary = NewsSummary> {
+  news: T[];
   total: number;
   limit: number;
   offset: number;
@@ -738,7 +747,8 @@ export interface UploadedNewsImage {
 export const NEWS_LIMITS = {
   title: 90,
   coverAlt: 125,
-  listMax: 50,
+  listMax: 30,
+  search: 100,
   imageMaxBytes: 5 * 1024 * 1024,
   imageMaxWidth: 1600,
 } as const;
