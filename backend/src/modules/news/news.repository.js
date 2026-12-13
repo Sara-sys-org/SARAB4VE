@@ -441,8 +441,9 @@ async function replaceImages(client, newsId, images) {
 
 /**
  * Elimina la noticia; la galería se borra en cascada.
+ * Devuelve lo necesario para borrar sus imágenes de R2.
  * @param {string} id
- * @returns {Promise<string[]|null>} — claves de R2 de la galería, o null si no existía
+ * @returns {Promise<{ storageKeys: string[], coverImageUrl: string|null, body: string }|null>} — null si no existía
  */
 async function deleteNews(id) {
   // Los CTE ven la galería antes del borrado en cascada.
@@ -451,16 +452,17 @@ async function deleteNews(id) {
        SELECT storage_key FROM news_images
        WHERE news_id = $1 AND storage_key IS NOT NULL
      ), deleted AS (
-       DELETE FROM news WHERE id = $1 RETURNING id
+       DELETE FROM news WHERE id = $1 RETURNING cover_image_url, body
      )
      SELECT
-       EXISTS (SELECT 1 FROM deleted) AS deleted,
-       COALESCE((SELECT array_agg(storage_key) FROM keys), '{}') AS "storageKeys"`,
+       COALESCE((SELECT array_agg(storage_key) FROM keys), '{}') AS "storageKeys",
+       d.cover_image_url AS "coverImageUrl",
+       d.body
+     FROM deleted d`,
     [id],
   );
 
-  const row = result.rows[0];
-  return row.deleted ? row.storageKeys : null;
+  return result.rows[0] || null;
 }
 
 /**

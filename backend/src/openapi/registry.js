@@ -2194,6 +2194,62 @@ registry.registerPath({
 });
 
 // =========================================================================
+// NEWS
+// =========================================================================
+
+const newsErrorResponse = (description) => ({
+  description,
+  content: { "application/json": { schema: ErrorResponse } },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/news/images",
+  summary: "Subir una imagen de noticia (admin)",
+  description: [
+    "Sube la imagen de portada, de la galería o del contenido de una noticia",
+    "(multipart/form-data, campo 'image'). Acepta JPG, PNG o WebP de hasta 5 MB.",
+    "Se reduce a máx. 1600 px de ancho, se convierte a WebP y se eliminan sus metadatos.",
+    "Se guarda en R2 bajo news/. Solo accesible por administradores.",
+  ].join(" "),
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "multipart/form-data": {
+          schema: z.object({ image: z.any().openapi({ type: "string", format: "binary" }) }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    201: {
+      description: "Imagen subida",
+      content: {
+        "application/json": {
+          schema: z.object({
+            data: z.object({
+              storageKey: z.string().openapi({ example: "news/3f2a1c9e-8b7d-4e6f-9a1b-2c3d4e5f6a7b.webp" }),
+              url: z.string().openapi({
+                example: "https://pub-xxxx.r2.dev/news/3f2a1c9e-8b7d-4e6f-9a1b-2c3d4e5f6a7b.webp",
+              }),
+            }),
+          }),
+        },
+      },
+    },
+    400: newsErrorResponse("Sin imagen, formato no permitido o archivo que no es una imagen válida"),
+    401: newsErrorResponse("No autenticado"),
+    403: newsErrorResponse("Acceso denegado — solo administradores"),
+    413: newsErrorResponse("La imagen supera 5 MB"),
+    502: newsErrorResponse("R2 no respondió"),
+    503: newsErrorResponse("El almacenamiento de imágenes no está configurado"),
+  },
+});
+
+// =========================================================================
 // SYSTEM
 // =========================================================================
 

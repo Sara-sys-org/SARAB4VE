@@ -6,6 +6,8 @@
  *   - uploadDocument(fileBuffer, fileName, mimeType, ownerId): sube un documento de verificación a R2.
  *   - documentExists(storageKey): indica si un objeto existe en R2.
  *   - deleteDocument(storageKey): elimina un objeto de R2.
+ *   - uploadNewsImage(buffer): sube una imagen de noticia (WebP) y retorna { storageKey, url }.
+ *   - isNewsStorageKey(key) / newsStorageKeyFromUrl(url): reconocen las imágenes de noticias.
  *
  * Requiere las variables de entorno:
  *   R2_ENDPOINT       — endpoint S3 de R2 (ej: https://<id>.r2.cloudflarestorage.com)
@@ -15,6 +17,10 @@
  *   R2_PUBLIC_URL     — URL pública base para los objetos (ej: https://pub-<hash>.r2.dev)
  */
 
+// Carga el .env antes de leer las variables (este módulo se carga antes que config.js).
+require("../config");
+
+const { randomUUID } = require("node:crypto");
 const {
   S3Client,
   PutObjectCommand,
@@ -247,6 +253,80 @@ async function hasStoredFile(storageKey) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Imágenes de noticias
+// ---------------------------------------------------------------------------
+
+// Única forma válida: news/<uuid>.webp. Protege a los documentos del mismo bucket.
+const NEWS_KEY_RE = /^news\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.webp$/;
+
+/**
+ * @param {unknown} key
+ * @returns {boolean}
+ */
+function isNewsStorageKey(key) {
+  return typeof key === "string" && NEWS_KEY_RE.test(key);
+}
+
+/**
+ * Sube una imagen de noticia ya procesada (WebP) a la carpeta `news/`.
+ *
+ * @param {Buffer} buffer
+ * @returns {Promise<{ storageKey: string, url: string }>}
+ * @throws {Error} code STORAGE_NOT_CONFIGURED si falta R2 o R2_PUBLIC_URL
+ */
+async function uploadNewsImage(buffer) {
+  const client = getClient();
+
+  // Se revisa antes de subir para no dejar archivos sin URL.
+  if (!client || !R2_PUBLIC_URL) {
+    const error = new Error("R2 no está configurado. Revisa las variables R2_* y R2_PUBLIC_URL.");
+    error.code = "STORAGE_NOT_CONFIGURED";
+    throw error;
+  }
+
+  const storageKey = `news/${randomUUID()}.webp`;
+
+  await client.send(
+    new PutObjectCommand({
+      Bucket: R2_BUCKET,
+      Key: storageKey,
+      Body: buffer,
+      ContentType: "image/webp",
+      CacheControl: "public, max-age=31536000, immutable",
+    }),
+  );
+
+  return { storageKey, url: `${R2_PUBLIC_URL.replace(/\/+$/, "")}/${storageKey}` };
+}
+
+/**
+ * Devuelve la clave de una imagen de noticia a partir de su URL pública,
+ * o null si la URL no es de nuestro R2.
+ *
+ * @param {unknown} url
+ * @returns {string|null}
+ */
+function newsStorageKeyFromUrl(url) {
+  if (typeof url !== "string" || !R2_PUBLIC_URL) return null;
+
+  let parsed;
+  let base;
+  try {
+    parsed = new URL(url);
+    base = new URL(R2_PUBLIC_URL);
+  } catch {
+    return null;
+  }
+  if (parsed.origin !== base.origin) return null;
+
+  const basePath = base.pathname.replace(/\/+$/, "");
+  if (!parsed.pathname.startsWith(`${basePath}/`)) return null;
+
+  const key = parsed.pathname.slice(basePath.length + 1);
+  return isNewsStorageKey(key) ? key : null;
+}
+
 module.exports = {
   uploadAudio,
   uploadDocument,
@@ -254,4 +334,7 @@ module.exports = {
   documentExists,
   deleteDocument,
   hasStoredFile,
+  uploadNewsImage,
+  isNewsStorageKey,
+  newsStorageKeyFromUrl,
 };

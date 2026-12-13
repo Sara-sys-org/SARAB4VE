@@ -206,17 +206,24 @@ test("replaceImages con galería vacía solo borra", async () => {
   assert.equal(client.queries.length, 1);
 });
 
-test("deleteNews devuelve las claves de la galería o null si no existía", async () => {
+test("deleteNews devuelve galería, portada y contenido, o null si no existía", async () => {
+  const deleted = {
+    storageKeys: ["news/a.webp"],
+    coverImageUrl: "https://cdn/news/portada.webp",
+    body: "<p>Cuerpo</p>",
+  };
+
   await withMockedQuery(
-    () => ({ rows: [{ deleted: true, storageKeys: ["news/a.webp"] }] }),
+    () => ({ rows: [deleted] }),
     async (queries) => {
-      assert.deepEqual(await repository.deleteNews("news-id"), ["news/a.webp"]);
+      assert.deepEqual(await repository.deleteNews("news-id"), deleted);
+      assert.ok(queries[0].text.includes("RETURNING cover_image_url, body"));
       assert.deepEqual(queries[0].params, ["news-id"]);
     },
   );
 
   await withMockedQuery(
-    () => ({ rows: [{ deleted: false, storageKeys: [] }] }),
+    () => ({ rows: [] }),
     async () => {
       assert.equal(await repository.deleteNews("missing-id"), null);
     },

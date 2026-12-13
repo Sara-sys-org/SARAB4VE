@@ -9,7 +9,7 @@
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.9"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^8.5.0",
@@ -23,6 +23,8 @@
     "multer": "^2.2.0",
     "nodemailer": "^7.0.0",
     "pg": "^8.13.1",
+    "sanitize-html": "^2.18.2",
+    "sharp": "^0.35.6",
     "swagger-ui-express": "^5.0.1",
     "ws": "^8.21.1",
     "zod": "^4.4.3"
