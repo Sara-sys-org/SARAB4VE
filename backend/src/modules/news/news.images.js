@@ -78,6 +78,20 @@ function collectNewsStorageKeys({ storageKeys = [], coverImageUrl = null, body =
 }
 
 /**
+ * Claves de R2 de una noticia leída con findById.
+ * @param {Object|null} news
+ * @returns {string[]}
+ */
+function newsStorageKeys(news) {
+  if (!news) return [];
+  return collectNewsStorageKeys({
+    storageKeys: (news.images || []).map((image) => image.storageKey),
+    coverImageUrl: news.coverImageUrl,
+    body: news.body,
+  });
+}
+
+/**
  * Borra imágenes de R2. Si una falla, sigue con las demás y la registra.
  * Nunca lanza: se llama después de borrar en la base.
  * @param {string[]} keys
@@ -108,5 +122,6 @@ module.exports = {
   MAX_PIXELS,
   processNewsImage,
   collectNewsStorageKeys,
+  newsStorageKeys,
   deleteNewsImages,
 };

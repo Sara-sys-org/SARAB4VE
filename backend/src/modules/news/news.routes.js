@@ -1,15 +1,22 @@
 /**
  * Rutas de noticias — montadas en /api/news.
- * Por ahora solo la subida de imágenes; el CRUD llega con NOT-02.
  */
 const express = require("express");
 const multer = require("multer");
 const controller = require("./news.controller");
 const service = require("./news.service");
+const repository = require("./news.repository");
 const { authenticate } = require("../../middleware/authenticate");
 const { authorize } = require("../../middleware/authorize");
 
 const router = express.Router();
+const adminOnly = [authenticate, authorize("admin")];
+
+// El orden importa: categories y admin van antes de /:slug.
+router.get("/categories", controller.listCategories(service, repository));
+router.get("/admin", ...adminOnly, controller.listAdminNews(service, repository));
+router.get("/admin/slug-check", ...adminOnly, controller.checkSlug(service, repository));
+router.get("/admin/:id", ...adminOnly, controller.getAdminNews(service, repository));
 
 // ---------------------------------------------------------------------------
 // Subida de imágenes
@@ -62,5 +69,11 @@ router.post(
   handleImageUpload,
   controller.uploadImage(service),
 );
+
+router.get("/", controller.listNews(service, repository));
+router.get("/:slug", controller.getNews(service, repository));
+router.post("/", ...adminOnly, controller.createNews(service, repository));
+router.patch("/:id", ...adminOnly, controller.updateNews(service, repository));
+router.delete("/:id", ...adminOnly, controller.deleteNews(service, repository));
 
 module.exports = router;

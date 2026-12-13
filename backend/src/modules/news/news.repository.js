@@ -313,10 +313,11 @@ async function listActiveCategories() {
 
 /**
  * @param {number} id
+ * @param {import("pg").PoolClient} [client] — para leer dentro de una transacción
  * @returns {Promise<{ id: number, slug: string, name: string, isActive: boolean }|null>}
  */
-async function findCategoryById(id) {
-  const result = await db.query(
+async function findCategoryById(id, client) {
+  const result = await (client || db).query(
     `SELECT id, slug, name, is_active AS "isActive"
      FROM news_categories
      WHERE id = $1`,
@@ -326,20 +327,63 @@ async function findCategoryById(id) {
 }
 
 /**
- * Slugs ocupados iguales a `base` o a `base-N`, para elegir el siguiente libre.
+ * Slugs ocupados iguales a `base` o a `base-N`.
  * @param {string} base
+ * @param {{ excludeId?: string, client?: import("pg").PoolClient }} [options] — excludeId: la noticia que se edita
  * @returns {Promise<string[]>}
  */
-async function findTakenSlugs(base) {
-  const result = await db.query(
+async function findTakenSlugs(base, { excludeId, client } = {}) {
+  const params = [base];
+  let excludeCondition = "";
+  if (excludeId) {
+    params.push(excludeId);
+    excludeCondition = "AND id <> $2";
+  }
+
+  const result = await (client || db).query(
     `SELECT slug
      FROM news
-     WHERE slug = $1
+     WHERE (slug = $1
         OR (starts_with(slug, $1 || '-')
-            AND substr(slug, length($1) + 2) ~ '^[0-9]+$')`,
-    [base],
+            AND substr(slug, length($1) + 2) ~ '^[0-9]+$'))
+       ${excludeCondition}`,
+    params,
   );
   return result.rows.map((row) => row.slug);
+}
+
+/**
+ * Pone en fila los guardados con la misma raíz de slug hasta el fin de la transacción.
+ * @param {import("pg").PoolClient} client
+ * @param {string} root — "jornada" para "jornada" y "jornada-2"
+ */
+async function lockSlug(client, root) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtext('news_slug'), hashtext($1))",
+    [root],
+  );
+}
+
+/**
+ * Las claves que alguna noticia aún usa (galería, portada o contenido).
+ * @param {string[]} keys
+ * @returns {Promise<string[]>}
+ */
+async function findStorageKeysInUse(keys) {
+  if (keys.length === 0) return [];
+
+  const result = await db.query(
+    `SELECT k.key
+     FROM unnest($1::text[]) AS k(key)
+     WHERE EXISTS (SELECT 1 FROM news_images i WHERE i.storage_key = k.key)
+        OR EXISTS (
+          SELECT 1 FROM news n
+          WHERE strpos(n.cover_image_url, k.key) > 0
+             OR strpos(n.body, k.key) > 0
+        )`,
+    [keys],
+  );
+  return result.rows.map((row) => row.key);
 }
 
 // ---------------------------------------------------------------------------
@@ -484,6 +528,8 @@ module.exports = {
   listActiveCategories,
   findCategoryById,
   findTakenSlugs,
+  lockSlug,
+  findStorageKeysInUse,
   insertNews,
   updateNews,
   replaceImages,

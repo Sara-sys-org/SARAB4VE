@@ -229,3 +229,39 @@ test("deleteNews devuelve galería, portada y contenido, o null si no existía",
     },
   );
 });
+
+test("findTakenSlugs puede excluir la noticia que se edita y usar la transacción", async () => {
+  const client = createClient(() => ({ rows: [{ slug: "jornada" }] }));
+
+  const taken = await repository.findTakenSlugs("jornada", { excludeId: "news-id", client });
+
+  assert.deepEqual(taken, ["jornada"]);
+  assert.ok(client.queries[0].text.includes("AND id <> $2"));
+  assert.deepEqual(client.queries[0].params, ["jornada", "news-id"]);
+});
+
+test("lockSlug toma un bloqueo de transacción sobre la raíz", async () => {
+  const client = createClient();
+
+  await repository.lockSlug(client, "jornada");
+
+  assert.ok(client.queries[0].text.includes("pg_advisory_xact_lock"));
+  assert.deepEqual(client.queries[0].params, ["jornada"]);
+});
+
+test("findStorageKeysInUse busca en galería, portada y contenido; sin claves no consulta", async () => {
+  await withMockedQuery(
+    () => ({ rows: [{ key: "news/a.webp" }] }),
+    async (queries) => {
+      assert.deepEqual(await repository.findStorageKeysInUse([]), []);
+      assert.equal(queries.length, 0);
+
+      assert.deepEqual(await repository.findStorageKeysInUse(["news/a.webp", "news/b.webp"]), ["news/a.webp"]);
+      const { text, params } = queries[0];
+      assert.ok(text.includes("news_images"));
+      assert.ok(text.includes("cover_image_url"));
+      assert.ok(text.includes("n.body"));
+      assert.deepEqual(params, [["news/a.webp", "news/b.webp"]]);
+    },
+  );
+});

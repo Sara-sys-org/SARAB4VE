@@ -66,6 +66,24 @@ const {
 } = require("../modules/users/users.schema");
 
 // ---------------------------------------------------------------------------
+// Schemas del módulo news
+// ---------------------------------------------------------------------------
+const {
+  CreateNewsBody,
+  UpdateNewsBody,
+  ListNewsQuery,
+  AdminListNewsQuery,
+  SlugCheckQuery,
+  NewsCategoryResponse,
+  NewsDetailResponse,
+  AdminNewsDetailResponse,
+  NewsListResponse,
+  AdminNewsListResponse,
+  SavedNewsResponse,
+  SlugCheckResponse,
+} = require("../modules/news/news.schema");
+
+// ---------------------------------------------------------------------------
 // Schemas del módulo emergencies/voice (Zod con .openapi())
 // ---------------------------------------------------------------------------
 const { EmergenciaVozSchema } = require("../modules/emergencies/emergencies.voice");
@@ -2246,6 +2264,167 @@ registry.registerPath({
     413: newsErrorResponse("La imagen supera 5 MB"),
     502: newsErrorResponse("R2 no respondió"),
     503: newsErrorResponse("El almacenamiento de imágenes no está configurado"),
+  },
+});
+
+const newsJson = (schema, description) => ({
+  description,
+  content: { "application/json": { schema } },
+});
+
+const newsIdParams = z.object({
+  id: z.string().openapi({ example: "3f2a1c9e-8b7d-4e6f-9a1b-2c3d4e5f6a7b", description: "UUID de la noticia" }),
+});
+
+const newsAdminErrors = {
+  401: newsErrorResponse("No autenticado"),
+  403: newsErrorResponse("Acceso denegado — solo administradores"),
+};
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news/categories",
+  summary: "Listar categorías de noticias",
+  description: "Categorías activas, en el orden de los chips de la portada. Público.",
+  tags: ["News"],
+  responses: {
+    200: newsJson(z.object({ data: z.array(NewsCategoryResponse) }), "Categorías activas"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news/admin",
+  summary: "Listar noticias para el panel (admin)",
+  description: "Todas las noticias (borradores, programadas, publicadas y vencidas), con su estado calculado. Más recientes primero por fecha de creación.",
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: { query: AdminListNewsQuery },
+  responses: {
+    200: newsJson(AdminNewsListResponse, "Listado paginado"),
+    400: newsErrorResponse("Filtros inválidos"),
+    ...newsAdminErrors,
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news/admin/slug-check",
+  summary: "Revisar un slug (admin)",
+  description: [
+    "Convierte el texto en slug y dice si está libre. Si está ocupado, sugiere el que se guardaría (con sufijo -2, -3…).",
+    "Solo informa: no reserva el slug ni impide guardar.",
+  ].join(" "),
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: { query: SlugCheckQuery },
+  responses: {
+    200: newsJson(SlugCheckResponse, "Resultado de la revisión"),
+    400: newsErrorResponse("Falta el texto o el id a excluir no es válido"),
+    ...newsAdminErrors,
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news/admin/{id}",
+  summary: "Obtener una noticia en cualquier estado (admin)",
+  description: "Detalle con galería, también de borradores, programadas y vencidas.",
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: { params: newsIdParams },
+  responses: {
+    200: newsJson(z.object({ data: AdminNewsDetailResponse }), "Noticia"),
+    ...newsAdminErrors,
+    404: newsErrorResponse("Noticia no encontrada"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news",
+  summary: "Listar noticias publicadas",
+  description: "Solo las publicadas, ya iniciadas y sin vencer, más recientes primero. Público.",
+  tags: ["News"],
+  request: { query: ListNewsQuery },
+  responses: {
+    200: newsJson(NewsListResponse, "Listado paginado"),
+    400: newsErrorResponse("Filtros inválidos"),
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/news/{slug}",
+  summary: "Obtener una noticia publicada",
+  description: "Detalle con galería. Responde 404 si no existe, es borrador, está programada o venció. Público.",
+  tags: ["News"],
+  request: {
+    params: z.object({ slug: z.string().openapi({ example: "jornada-de-vacunacion-en-petare" }) }),
+  },
+  responses: {
+    200: newsJson(z.object({ data: NewsDetailResponse }), "Noticia"),
+    404: newsErrorResponse("Noticia no encontrada"),
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/news",
+  summary: "Crear una noticia (admin)",
+  description: [
+    "El contenido HTML se sanea al guardar. Si no se envía slug, se genera del título.",
+    "Si el slug está ocupado, se guarda con sufijo y la respuesta trae `notice`.",
+    "Si se publica sin fecha, se usa la hora actual. `created_by` sale del token.",
+  ].join(" "),
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: {
+    body: { content: { "application/json": { schema: CreateNewsBody } }, required: true },
+  },
+  responses: {
+    201: newsJson(SavedNewsResponse, "Noticia creada"),
+    400: newsErrorResponse("Datos inválidos, fechas incoherentes, falta el texto alternativo o la categoría no está activa"),
+    ...newsAdminErrors,
+    409: newsErrorResponse("Otro administrador acaba de usar ese slug"),
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/news/{id}",
+  summary: "Editar una noticia (admin)",
+  description: [
+    "Guarda solo los campos enviados. `images`, si viene, es la galería completa como debe quedar.",
+    "Cambiar el título no cambia el slug. Las imágenes que la noticia deja de usar se borran de R2.",
+  ].join(" "),
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: {
+    params: newsIdParams,
+    body: { content: { "application/json": { schema: UpdateNewsBody } }, required: true },
+  },
+  responses: {
+    200: newsJson(SavedNewsResponse, "Noticia editada"),
+    400: newsErrorResponse("Datos inválidos, fechas incoherentes, falta el texto alternativo o la categoría no está activa"),
+    ...newsAdminErrors,
+    404: newsErrorResponse("Noticia no encontrada"),
+    409: newsErrorResponse("Otro administrador acaba de usar ese slug"),
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/news/{id}",
+  summary: "Eliminar una noticia (admin)",
+  description: "Elimina la noticia y su galería, y borra de R2 las imágenes que ninguna otra noticia usa.",
+  tags: ["News"],
+  security: [{ bearerAuth: [] }],
+  request: { params: newsIdParams },
+  responses: {
+    204: { description: "Noticia eliminada" },
+    ...newsAdminErrors,
+    404: newsErrorResponse("Noticia no encontrada"),
   },
 });
 
