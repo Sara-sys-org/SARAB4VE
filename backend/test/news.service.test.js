@@ -73,6 +73,8 @@ test("storeNewsImage traduce los errores de R2", async (t) => {
 const NEWS_ID = "33333333-3333-4333-8333-333333333333";
 const USER_ID = "550e8400-e29b-41d4-a716-446655440000";
 const NEW_INPUT = { title: "Jornada de Vacunación", summary: "Resumen", body: "<p>Hola</p>", categoryId: 2 };
+// Hora que devuelve la base falsa.
+const DB_NOW = new Date("2026-12-13T12:00:00.000Z");
 
 /**
  * @param {string} key
@@ -141,6 +143,7 @@ function fakeRepository(results = {}) {
     updateNews: 1,
     replaceImages: [],
     findStorageKeysInUse: [],
+    currentTime: DB_NOW,
   };
 
   const repository = { calls, client, withTransaction: (callback) => callback(client) };
@@ -193,12 +196,12 @@ test("createNews usa el slug enviado y, si está ocupado, agrega sufijo y aviso"
   assert.equal(argsOf(repository, "lockSlug")[0][1], "jornada");
 });
 
-test("createNews publica ahora si se publica sin fecha", async () => {
+test("createNews publica ahora si se publica sin fecha, con la hora de la base", async () => {
   const repository = fakeRepository();
 
   await service.createNews({ ...NEW_INPUT, status: "published" }, USER_ID, repository);
 
-  assert.ok(argsOf(repository, "insertNews")[0][1].publishedAt instanceof Date);
+  assert.equal(argsOf(repository, "insertNews")[0][1].publishedAt, DB_NOW);
 });
 
 test("createNews revisa las reglas entre campos antes de guardar", async () => {
@@ -327,12 +330,28 @@ test("editNews revisa las reglas sobre el estado final", async () => {
   });
 });
 
-test("editNews publica ahora si pasa a publicada sin fecha", async () => {
+test("editNews publica ahora si pasa a publicada sin fecha, con la hora de su transacción", async () => {
   const repository = fakeRepository();
 
   await service.editNews(NEWS_ID, { status: "published" }, USER_ID, repository);
 
-  assert.ok(argsOf(repository, "updateNews")[0][2].publishedAt instanceof Date);
+  assert.equal(argsOf(repository, "updateNews")[0][2].publishedAt, DB_NOW);
+  assert.deepEqual(argsOf(repository, "currentTime"), [[repository.client]]);
+});
+
+test("editNews conserva la fecha y no pide la hora al editar o al publicar con fecha", async () => {
+  const published = storedNews({ status: "published", publishedAt: new Date("2026-12-12T10:00:00Z") });
+
+  for (const [changes, stored] of [
+    [{ title: "Otro título" }, storedNews()],
+    [{ title: "Otro título" }, published],
+    [{ status: "published" }, storedNews({ publishedAt: new Date("2026-12-20T10:00:00Z") })],
+  ]) {
+    const repository = fakeRepository({ findById: stored });
+    await service.editNews(NEWS_ID, changes, USER_ID, repository);
+    assert.equal(argsOf(repository, "currentTime").length, 0);
+    assert.equal(argsOf(repository, "updateNews")[0][2].publishedAt, undefined);
+  }
 });
 
 test("editNews solo revisa la categoría si cambia", async () => {
