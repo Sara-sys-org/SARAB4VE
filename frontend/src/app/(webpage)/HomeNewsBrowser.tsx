@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import LocalTime from "@/components/ui/LocalTime";
 import { pickHomeView, type HomeNewsCategory, type HomeNewsItem } from "@/lib/homeNews";
 
 const ALERT_CATEGORY = "alertas";
@@ -154,7 +155,7 @@ function FeaturedCard({ news, wide }: { news: HomeNewsItem; wide: boolean }) {
           <CategoryPill category={news.category} />
         </div>
         <p className="text-[0.875em] text-on-surface-variant">
-          <time dateTime={news.publishedAt}>{news.dateLabel}</time>
+          <LocalTime dateTime={news.publishedAt} fallback={news.dateLabel} />
           {news.authorName && (
             <>
               <span aria-hidden="true"> · </span>
@@ -194,7 +195,7 @@ function NewsCard({ news }: { news: HomeNewsItem }) {
           </Link>
         </h3>
         <p className="text-[0.875em] text-on-surface-variant">
-          <time dateTime={news.publishedAt}>{news.dateLabel}</time>
+          <LocalTime dateTime={news.publishedAt} fallback={news.dateLabel} />
         </p>
       </div>
     </article>

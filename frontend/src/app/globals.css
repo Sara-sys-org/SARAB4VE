@@ -1011,15 +1011,26 @@ html.a11y-high-contrast [class*="text-white"] {
   }
 
   /* Chips: el activo claro con borde grueso, el resto en negro. */
-  html.a11y-high-contrast [data-news-chip][aria-pressed="true"] {
+  html.a11y-high-contrast [data-news-chip][aria-pressed="true"],
+  html.a11y-high-contrast [data-filter-chip][aria-pressed="true"] {
     background-color: #f9dc87 !important;
     color: #100c08 !important;
     border: 4px solid #100c08 !important;
   }
 
-  html.a11y-high-contrast [data-news-chip][aria-pressed="false"] {
+  html.a11y-high-contrast [data-news-chip][aria-pressed="false"],
+  html.a11y-high-contrast [data-filter-chip][aria-pressed="false"] {
     background-color: #100c08 !important;
     color: #F8F8FF !important;
     border: 2px solid #F8F8FF !important;
+  }
+
+  /* Buscador de las listas del panel: el campo es negro. */
+  html.a11y-high-contrast input[data-list-search]::placeholder {
+    color: #CCCC00 !important;
+  }
+
+  html.a11y-high-contrast span[data-list-search] {
+    color: #F8F8FF !important;
   }
 }

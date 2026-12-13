@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   NEWS_LIMITS,
   type AdminListNewsParams,
+  type AdminNews,
+  type AdminNewsSummary,
   type HomeNews,
   type ListNewsParams,
   type News,
@@ -91,6 +93,10 @@ const detailSchema = summarySchema.extend({
     .default([])
     .transform((items) => parseEach(imageSchema, items, "imágenes")),
 });
+
+const effectiveStatusSchema = z.enum(["draft", "published", "scheduled", "expired"]);
+const adminSummarySchema = summarySchema.extend({ effectiveStatus: effectiveStatusSchema });
+const adminDetailSchema = detailSchema.extend({ effectiveStatus: effectiveStatusSchema });
 
 const uploadSchema = z.object({
   storageKey: z.string().min(1),
@@ -298,42 +304,50 @@ async function adminRequest(path: string, method = "GET", body?: unknown): Promi
     payload = JSON.stringify(body);
   }
 
-  const res = await fetch(`${API}${path}`, { method, headers, body: payload, cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(`${API}${path}`, { method, headers, body: payload, cache: "no-store" });
+  } catch {
+    throw new Error("No se pudo conectar con el servidor. Revisa tu conexión.");
+  }
   if (!res.ok) throw new Error(await errorMessage(res));
   if (res.status === 204) return null;
   const json = await res.json().catch(() => null);
   return json?.data ?? null;
 }
 
-function parseDetail(data: unknown): News {
-  const result = detailSchema.safeParse(data);
+function parseDetail(data: unknown): AdminNews {
+  const result = adminDetailSchema.safeParse(data);
   if (!result.success) throw new Error("Respuesta inesperada del servidor.");
   return result.data;
 }
 
 /** Listado admin: incluye borradores, programadas y vencidas. */
-export async function getAdminNews(params: AdminListNewsParams = {}): Promise<NewsListResponse> {
+export async function getAdminNews(
+  params: AdminListNewsParams = {},
+): Promise<NewsListResponse<AdminNewsSummary>> {
   const { query, limit, offset } = listQuery(params);
   const search = new URLSearchParams(query);
   if (params.status) search.set("status", params.status);
-  if (params.search?.trim()) search.set("search", params.search.trim());
+  const text = params.search?.trim().slice(0, NEWS_LIMITS.search);
+  if (text) search.set("search", text);
 
   const data = await adminRequest(`/api/news/admin?${search.toString()}`);
-  const news = parseEach(summarySchema, extractList(data, "news"), "noticias");
+  const news = parseEach(adminSummarySchema, extractList(data, "news"), "noticias");
   const total = (data as { total?: unknown } | null)?.total;
   return { news, total: typeof total === "number" ? total : news.length, limit, offset };
 }
 
 /** Detalle admin: devuelve la noticia en cualquier estado (borrador, programada, vencida). */
-export async function getAdminNewsById(id: string): Promise<News> {
+export async function getAdminNewsById(id: string): Promise<AdminNews> {
   return parseDetail(await adminRequest(`/api/news/admin/${encodeURIComponent(id)}`));
 }
 
-export async function createNews(payload: NewsPayload): Promise<News> {
+export async function createNews(payload: NewsPayload): Promise<AdminNews> {
   return parseDetail(await adminRequest("/api/news", "POST", payload));
 }
 
-export async function updateNews(id: string, payload: Partial<NewsPayload>): Promise<News> {
+export async function updateNews(id: string, payload: Partial<NewsPayload>): Promise<AdminNews> {
   return parseDetail(await adminRequest(`/api/news/${encodeURIComponent(id)}`, "PATCH", payload));
 }
 
